@@ -78,7 +78,7 @@ struct LogDetailView: View {
                         }
 
                         if let audio = item.audioFileName, !audio.isEmpty {
-                            AudioPlayerControl(fileName: audio, savedDuration: item.audioDuration, style: .regular)
+                            AudioPlayerControl(fileName: audio, savedDuration: item.audioDuration, style: .large)
                         }
 
                         CategoryChipPicker(categories: categories, selection: $selectedCategoryID)
