@@ -14,6 +14,11 @@ struct LogCardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 CategoryInlineLabel(category: item.category)
 
+                if let audio = item.audioFileName, !audio.isEmpty {
+                    AudioPlayerControl(fileName: audio, savedDuration: item.audioDuration, style: .mini)
+                        .padding(.bottom, 2)
+                }
+
                 if item.voiceMemoText.isEmpty {
                     Text("メモなし")
                         .font(.subheadline)

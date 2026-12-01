@@ -44,8 +44,9 @@ struct LogThumbnail: View {
                 Rectangle()
                     .fill(AppTheme.fill)
                     .overlay {
-                        Image(systemName: "photo")
-                            .foregroundStyle(.secondary)
+                        // 画像のない記録（声だけのメモ）は波形のアイコン
+                        Image(systemName: fileName.isEmpty ? "waveform" : "photo")
+                            .foregroundStyle(fileName.isEmpty ? AppTheme.accent : Color.secondary)
                     }
             }
         }
@@ -96,6 +97,8 @@ enum LogItemActions {
     /// 記録と画像ファイルを削除する
     @MainActor
     static func delete(_ item: LogItem, in context: ModelContext) {
+        AudioPlaybackController.shared.stopIfPlaying(item.audioFileName)
+        AppGroupStorage.shared.deleteAudio(named: item.audioFileName)
         ThumbnailCache.shared.remove(item.thumbnailFileName)
         AppGroupStorage.shared.deleteImages(
             imageFileName: item.imageFileName,
@@ -106,7 +109,8 @@ enum LogItemActions {
     }
 
     static func fullImage(for item: LogItem) -> UIImage? {
-        AppGroupStorage.shared.loadImage(named: item.imageFileName)
+        guard !item.isVoiceOnly else { return nil }
+        return AppGroupStorage.shared.loadImage(named: item.imageFileName)
             ?? ThumbnailCache.shared.image(named: item.thumbnailFileName)
     }
 }
@@ -122,6 +126,8 @@ struct LogItemActionButtons: View {
 
     @Bindable var item: LogItem
     var showsPin: Bool = true
+    /// アイコンの色（緑の音声カードの上では白にする）
+    var iconColor: Color = .secondary
 
     @State private var showShareSheet = false
     @State private var confirmDelete = false
@@ -141,7 +147,7 @@ struct LogItemActionButtons: View {
                     item.isPinned.toggle()
                 } label: {
                     Image(systemName: item.isPinned ? "star.fill" : "star")
-                        .foregroundStyle(item.isPinned ? AppTheme.pin : Color.secondary)
+                        .foregroundStyle(item.isPinned ? AppTheme.pin : iconColor)
                 }
                 .accessibilityLabel(item.isPinned ? "ピン留めを外す" : "ピン留めする")
             }
@@ -153,11 +159,12 @@ struct LogItemActionButtons: View {
                 showShareSheet = true
             } label: {
                 Image(systemName: "square.and.arrow.up")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(iconColor)
             }
             .accessibilityLabel("共有")
 
             Menu {
+                if !item.isVoiceOnly {
                 Button {
                     if let image = LogItemActions.fullImage(for: item) {
                         ExternalShareHelper.copyImageToClipboard(image)
@@ -179,6 +186,7 @@ struct LogItemActionButtons: View {
                     }
                 } label: {
                     Label("写真アプリに保存", systemImage: "square.and.arrow.down")
+                }
                 }
 
                 Menu {
@@ -203,7 +211,7 @@ struct LogItemActionButtons: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(iconColor)
                     .frame(width: 28, height: 24)
                     .contentShape(Rectangle())
             }
@@ -222,11 +230,22 @@ struct LogItemActionButtons: View {
             Button("キャンセル", role: .cancel) {}
         }
         .sheet(isPresented: $showShareSheet) {
-            if let image = LogItemActions.fullImage(for: item) {
-                let shareItems: [Any] = item.voiceMemoText.isEmpty ? [image] : [image, item.voiceMemoText]
+            let shareItems = shareContents
+            if !shareItems.isEmpty {
                 ActivityShareSheet(items: shareItems)
             }
         }
+    }
+
+    /// 共有する内容（画像・文字起こし・録音ファイル）
+    private var shareContents: [Any] {
+        var contents: [Any] = []
+        if let image = LogItemActions.fullImage(for: item) { contents.append(image) }
+        if !item.voiceMemoText.isEmpty { contents.append(item.voiceMemoText) }
+        if item.isVoiceOnly, let audio = item.audioFileName, !audio.isEmpty {
+            contents.append(AppGroupStorage.shared.audioURL(named: audio))
+        }
+        return contents
     }
 
     private var categoryBinding: Binding<UUID?> {

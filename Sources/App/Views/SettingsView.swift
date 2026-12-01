@@ -52,6 +52,19 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("表示") {
+                    NavigationLink {
+                        TimelineDisplaySettingsView()
+                    } label: {
+                        Label {
+                            Text("タイムラインの表示")
+                        } icon: {
+                            Image(systemName: "rectangle.stack")
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+                }
+
                 Section("整理") {
                     NavigationLink {
                         CategoryEditorView()

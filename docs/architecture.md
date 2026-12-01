@@ -27,18 +27,26 @@ ScreenShotManager/
     │   ├── Intents/
     │   │   └── CaptureScreenshotIntent.swift # App Intents（アクションボタン / 背面タップ連携）
     │   ├── Services/
-    │   │   └── CategoryClassifier.swift # Vision OCR ＋ Foundation Models による分類・新カテゴリー提案
+    │   │   ├── CategoryClassifier.swift # Vision OCR ＋ Foundation Models による分類・新カテゴリー提案
+    │   │   └── AudioPlayback.swift     # 録音の再生（アプリ全体で1つ）と波形の読み込み
     │   └── Views/
     │       ├── MainTabView.swift       # 4タブ（タイムライン / やること / カレンダー / 設定）
     │       ├── TimelineView.swift      # 時刻の線つきタイムライン・日付バー・左上☰カテゴリーメニュー・検索
     │       ├── TodoView.swift          # 残り件数・進捗バー・「未完了 / 完了」リスト
     │       ├── CategoryEditorView.swift # カテゴリーの追加・編集・並べ替え・削除・AI提案
+    │       ├── Timeline/
+    │       │   ├── TimelineDisplaySettings.swift     # 表示設定の保存値と、カードの動きの計算
+    │       │   ├── TimelineDisplaySettingsView.swift # 設定 → タイムラインの表示（プレビュー付き）
+    │       │   ├── DynamicTimelineFeed.swift         # ダイナミック表示（時刻の線＋流れるカード）
+    │       │   ├── TimelineCardComponents.swift      # 大きな画像・全体表示・完了ボタン・再生バー
+    │       │   └── TimelineSearchDrawer.swift        # 上から下りてくる検索
     │       ├── CalendarTabView.swift   # 月間カレンダー＋選択日プレビュー
     │       ├── SettingsView.swift      # ストレージ節約メーター・設定・Proプレビュー
     │       └── Components/
     │           ├── LogCardView.swift       # タイムライン・カレンダー共通の記録カード
     │           ├── LogItemComponents.swift # サムネイルキャッシュ・操作ボタン（共有／…メニュー／削除確認）
-    │           ├── QuickCaptureSheet.swift # 撮影直後の音声メモ＋カテゴリー選択シート
+    │           ├── QuickCaptureSheet.swift # 撮影直後の音声メモ（録音も保存）＋カテゴリー選択シート
+    │           ├── VoiceMemoSheet.swift    # 声だけのメモ（画像なしの記録）
     │           ├── CameraPickerView.swift  # アプリ内カメラ（写真フォルダ非保存）
     │           ├── PhotoImportSheet.swift  # 日付で絞れるスクショ取り込み・AI分類の確認
     │           └── ShareHelper.swift       # X / Instagram 共有・画像コピー・1枚書き出し
@@ -68,7 +76,13 @@ ScreenShotManager/
 - `CategoryClassifier` は Vision でスクショ内の文字を読み取り、Foundation Models（iOS 26 以降、Apple Intelligence 対応端末）でカテゴリーを1つ選ぶ。`#if canImport(FoundationModels)` で囲んでいるため、古い SDK でもビルドでき、使えない端末では手動選択になる。
 - iOS 27 で追加された画像そのものの入力には未対応（今後の拡張）。
 
-### 2.5 アクションボタン / 背面タップ連携（`CaptureScreenshotIntent.swift`）
+### 2.5 タイムラインのダイナミック表示
+- 縦の `ScrollView` + `LazyVStack` に `scrollTargetLayout` と `scrollTargetBehavior(.viewAligned)`（「1枚ずつ止まる」がオンのとき）を付け、カードの上端が見出しの下にそろって止まる。
+- 各カードに `visualEffect` を付け、スクロール領域内の位置から基準位置との距離を求め、`DynamicCardEffect` が大きさ・傾き（`rotation3DEffect` / `rotationEffect`）・横ずれ・透明度を決める。設定値は `@AppStorage`。
+- 大きく表示する画像はサムネイル（長辺 420px）ではなく、元の HEIC を ImageIO で長辺 1,400px に縮小して読み込み、メモリにキャッシュする。
+- 録音は `VoiceTranscriber` が文字起こしと同時に App Group の `Audio/` へ AAC で書き込み、`LogItem.audioFileName` / `audioDuration` に保存する。
+
+### 2.6 アクションボタン / 背面タップ連携（`CaptureScreenshotIntent.swift`）
 - `AppIntent` に `IntentFile`（画像）を受け取るパラメータを定義。
 - ユーザーはiOSショートカットアプリで「スクリーンショットを撮る → ScreenShotManagerに記録する」の2アクションを登録し、アクションボタンまたは背面タップに割り当てるだけで、**写真フォルダを経由せず1アクション記録**が可能。
 

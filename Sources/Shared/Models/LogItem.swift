@@ -27,6 +27,7 @@ public enum LogSourceType: String, Codable, CaseIterable, Sendable {
     case shareExtension = "shareExtension" // 通常スクショからの共有シート
     case photoImport = "photoImport"       // 写真アプリからの一括取り込み
     case camera = "camera"                 // アプリ内クイックカメラ（メモ写真・レシート等）
+    case voice = "voice"                   // 声だけのメモ（画像なし）
 }
 
 /// タイムラインの1記録（SwiftData モデル）
@@ -70,6 +71,10 @@ public final class LogItem {
     public var extractedAmountYen: Int?
     /// PhotoKit 取り込み時の重複防止識別子
     public var sourceAssetIdentifier: String?
+    /// 録音ファイル名（App Group の Audio フォルダ内・AAC）。録音がなければ nil
+    public var audioFileName: String?
+    /// 録音の長さ（秒）
+    public var audioDuration: Double?
 
     public init(
         id: UUID = UUID(),
@@ -90,7 +95,9 @@ public final class LogItem {
         longitude: Double? = nil,
         placeName: String? = nil,
         extractedAmountYen: Int? = nil,
-        sourceAssetIdentifier: String? = nil
+        sourceAssetIdentifier: String? = nil,
+        audioFileName: String? = nil,
+        audioDuration: Double? = nil
     ) {
         self.id = id
         self.capturedAt = capturedAt
@@ -112,11 +119,23 @@ public final class LogItem {
         self.placeName = placeName
         self.extractedAmountYen = extractedAmountYen
         self.sourceAssetIdentifier = sourceAssetIdentifier
+        self.audioFileName = audioFileName
+        self.audioDuration = audioDuration
     }
 
     public var actionStatus: ActionStatus {
         get { ActionStatus(rawValue: actionStatusRaw) ?? .todo }
         set { actionStatusRaw = newValue.rawValue }
+    }
+
+    /// 画像のない記録（声だけのメモ）
+    public var isVoiceOnly: Bool {
+        imageFileName.isEmpty
+    }
+
+    /// 再生できる録音があるか
+    public var hasAudio: Bool {
+        !(audioFileName ?? "").isEmpty
     }
 
     public var sourceType: LogSourceType {

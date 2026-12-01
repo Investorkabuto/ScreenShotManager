@@ -37,6 +37,16 @@ struct TimelineView: View {
     @State private var capturedCameraImage: UIImage?
     @State private var showPhotoImport = false
     @State private var importMessage: String?
+    @State private var showVoiceMemo = false
+
+    // ダイナミック表示
+    @AppStorage(TimelinePrefs.styleKey) private var style: TimelineStyle = .simple
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var dynamicPrefs = DynamicTimelinePrefs()
+    @State private var focusedID: UUID?
+    @State private var scrollRequest: UUID?
+    @State private var isSearchDrawerOpen = false
+    @State private var showDayPicker = false
 
     private let calendar = Calendar.current
 
@@ -98,18 +108,24 @@ struct TimelineView: View {
     var body: some View {
         ZStack(alignment: .leading) {
             NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        subtitleRow
-                        if isSearchOpen { searchBar }
-                        if !isAllTime { dateStrip }
-                        if let importMessage { importBanner(importMessage) }
-                        listContent
+                Group {
+                    if style == .dynamic {
+                        dynamicContent
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                subtitleRow
+                                if isSearchOpen { searchBar }
+                                if !isAllTime { dateStrip }
+                                if let importMessage { importBanner(importMessage) }
+                                listContent
+                            }
+                        }
                     }
                 }
                 .background(AppTheme.background)
-                .navigationTitle("タイムライン")
-                .navigationBarTitleDisplayMode(.large)
+                .navigationTitle(style == .dynamic ? "" : "タイムライン")
+                .navigationBarTitleDisplayMode(style == .dynamic ? .inline : .large)
                 .toolbar { toolbarContent }
                 .navigationDestination(isPresented: $showCategoryEditor) {
                     CategoryEditorView()
@@ -139,6 +155,26 @@ struct TimelineView: View {
                 )
                 .transition(.move(edge: .leading))
             }
+
+            if isSearchDrawerOpen {
+                TimelineSearchDrawer(
+                    items: allItems,
+                    categories: categories,
+                    onSelect: { item in
+                        if !filter.matches(item) { filter = .all }
+                        closeSearchDrawer()
+                        // 絞り込みを解除した直後でも一覧が組み直されてから移動する
+                        DispatchQueue.main.async { scrollRequest = item.id }
+                    },
+                    onClose: closeSearchDrawer
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(2)
+            }
+        }
+        .onChange(of: selectedDate) { _, date in
+            // カレンダーや日付の選択から来たときは、その日の最初の記録まで移動する
+            if style == .dynamic { scrollToDay(date) }
         }
         .onChange(of: categories.map(\.id)) { _, ids in
             // 絞り込み中のカテゴリーが削除されたら解除する
@@ -166,12 +202,24 @@ struct TimelineView: View {
                 showImportMessage("\(count)件を取り込みました")
             }
         }
+        .sheet(isPresented: $showVoiceMemo) {
+            VoiceMemoSheet { date in
+                filter = .all
+                selectedDate = date
+                showImportMessage("声のメモを保存しました")
+            }
+        }
     }
 
     // MARK: - ツールバー
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        if style == .dynamic {
+            ToolbarItem(placement: .principal) {
+                dynamicDateButton
+            }
+        }
         ToolbarItem(placement: .topBarLeading) {
             Button {
                 withAnimation(.snappy(duration: 0.25)) { isDrawerOpen = true }
@@ -190,12 +238,19 @@ struct TimelineView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
-                withAnimation {
-                    isSearchOpen.toggle()
-                    if isSearchOpen {
-                        isSearchFocused = true
-                    } else {
-                        searchQuery = ""
+                if style == .dynamic {
+                    withAnimation(.snappy(duration: 0.28)) {
+                        showDayPicker = false
+                        isSearchDrawerOpen = true
+                    }
+                } else {
+                    withAnimation {
+                        isSearchOpen.toggle()
+                        if isSearchOpen {
+                            isSearchFocused = true
+                        } else {
+                            searchQuery = ""
+                        }
                     }
                 }
             } label: {
@@ -208,6 +263,11 @@ struct TimelineView: View {
                     showCamera = true
                 } label: {
                     Label("カメラで撮影", systemImage: "camera")
+                }
+                Button {
+                    showVoiceMemo = true
+                } label: {
+                    Label("声でメモ", systemImage: "mic")
                 }
                 Button {
                     showPhotoImport = true
@@ -397,11 +457,164 @@ struct TimelineView: View {
             )
         } else {
             ContentUnavailableView(
-                "この日の記録はありません",
+                style == .dynamic ? "記録はまだありません" : "この日の記録はありません",
                 systemImage: "photo.on.rectangle.angled",
-                description: Text("右上の ＋ からカメラで撮るか、写真から取り込めます。アクションボタンでも記録できます。")
+                description: Text("右上の ＋ から、カメラで撮る・声でメモする・写真から取り込むことができます。アクションボタンでも記録できます。")
             )
         }
+    }
+
+    // MARK: - ダイナミック表示
+
+    /// ダイナミック表示で並べる記録（全期間・カテゴリーの絞り込みだけ反映）
+    private var dynamicItems: [LogItem] {
+        allItems.filter { filter.matches($0) }
+    }
+
+    /// 見出しに出す日（今見ているカードの日）
+    private var focusedDate: Date {
+        if let focusedID, let item = allItems.first(where: { $0.id == focusedID }) {
+            return item.capturedAt
+        }
+        return dynamicItems.first?.capturedAt ?? selectedDate
+    }
+
+    private var dynamicContent: some View {
+        let items = dynamicItems
+        return ZStack(alignment: .top) {
+            if items.isEmpty {
+                emptyState
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                DynamicTimelineFeed(
+                    items: items,
+                    effect: dynamicPrefs.effect(anchor: 16, gap: 24, reduceMotion: reduceMotion),
+                    imageHeight: dynamicPrefs.imageSize.imageHeight,
+                    snap: dynamicPrefs.snap,
+                    focusedID: $focusedID,
+                    scrollRequest: $scrollRequest
+                )
+            }
+
+            VStack(spacing: 8) {
+                if filter != .all {
+                    HStack {
+                        filterPill
+                        Spacer()
+                    }
+                }
+                if showDayPicker { dayPicker }
+                if let importMessage { importBanner(importMessage).padding(.horizontal, -16) }
+            }
+            .padding(.horizontal)
+            .padding(.top, 4)
+        }
+    }
+
+    /// 見出しの日付（タップで日付を選ぶ）
+    private var dynamicDateButton: some View {
+        let date = focusedDate
+        let count = dynamicItems.filter { calendar.isDate($0.capturedAt, inSameDayAs: date) }.count
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) { showDayPicker.toggle() }
+        } label: {
+            VStack(spacing: 0) {
+                Text(AppFormatters.dayTitle.string(from: date))
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+                HStack(spacing: 3) {
+                    Text("\(calendar.isDateInToday(date) ? "今日 · " : "")\(count)件")
+                    Image(systemName: showDayPicker ? "chevron.up" : "chevron.down")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .animation(.snappy, value: date)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(AppFormatters.dayTitle.string(from: date))、\(count)件。タップで日付を選ぶ")
+    }
+
+    /// 絞り込み中のカテゴリー（✕ で解除）
+    private var filterPill: some View {
+        Button {
+            withAnimation { filter = .all }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: selectedCategory?.iconName ?? CategoryIcon.uncategorized)
+                Text(selectedCategory?.name ?? "未分類").lineLimit(1)
+                Image(systemName: "xmark.circle.fill").opacity(0.75)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(AppTheme.onAccent)
+            .padding(.leading, 11)
+            .padding(.trailing, 7)
+            .frame(height: 30)
+            .background(AppTheme.accent, in: Capsule())
+            .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("カテゴリー「\(selectedCategory?.name ?? "未分類")」の絞り込みを解除")
+    }
+
+    /// 見出しの日付から開く日付の一覧（記録のある日だけ押せる）
+    private var dayPicker: some View {
+        let recordDays = Set(dynamicItems.map { calendar.startOfDay(for: $0.capturedAt) })
+        let current = calendar.startOfDay(for: focusedDate)
+        let today = calendar.startOfDay(for: Date())
+        let daysAgo = calendar.dateComponents([.day], from: current, to: today).day ?? 0
+        let end = daysAgo < 14 ? today : min(today, calendar.date(byAdding: .day, value: 6, to: current) ?? current)
+        let days = (0..<14).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: end) }
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(days, id: \.self) { day in
+                        let isCurrent = calendar.isDate(day, inSameDayAs: current)
+                        let hasRecords = recordDays.contains(day)
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) { showDayPicker = false }
+                            scrollToDay(day)
+                        } label: {
+                            VStack(spacing: 2) {
+                                Text(AppFormatters.weekday.string(from: day))
+                                    .font(.caption2)
+                                    .foregroundStyle(isCurrent ? AppTheme.onAccent.opacity(0.85) : Color.secondary)
+                                Text(AppFormatters.dayNumber.string(from: day))
+                                    .font(.headline.monospacedDigit())
+                                Circle()
+                                    .fill(hasRecords ? (isCurrent ? AppTheme.onAccent : AppTheme.accent) : Color.clear)
+                                    .frame(width: 5, height: 5)
+                            }
+                            .frame(width: 44, height: 62)
+                            .foregroundStyle(isCurrent ? AppTheme.onAccent : Color.primary)
+                            .background(isCurrent ? AppTheme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                            .opacity(hasRecords ? 1 : 0.35)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!hasRecords)
+                        .id(day)
+                        .accessibilityLabel(AppFormatters.dayTitle.string(from: day))
+                    }
+                }
+                .padding(8)
+            }
+            .onAppear { proxy.scrollTo(current, anchor: .center) }
+        }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    /// その日の最初（一番新しい）の記録まで移動する
+    private func scrollToDay(_ day: Date) {
+        if let first = dynamicItems.first(where: { calendar.isDate($0.capturedAt, inSameDayAs: day) }) {
+            scrollRequest = first.id
+        }
+    }
+
+    private func closeSearchDrawer() {
+        withAnimation(.snappy(duration: 0.25)) { isSearchDrawerOpen = false }
     }
 
     // MARK: - Helpers

@@ -11,6 +11,7 @@ struct QuickCaptureSheet: View {
     let capturedAt: Date
 
     @State private var transcriber = VoiceTranscriber()
+    @State private var didSave = false
     @Query(sort: [SortDescriptor(\LogCategory.sortOrder), SortDescriptor(\LogCategory.createdAt)])
     private var categories: [LogCategory]
     @State private var selectedCategoryID: UUID?
@@ -99,7 +100,7 @@ struct QuickCaptureSheet: View {
                     } label: {
                         HStack {
                             Image(systemName: transcriber.isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                            Text(transcriber.isRecording ? "音声入力を止める" : "声でひとことメモを残す")
+                            Text(transcriber.isRecording ? "録音を止める" : "声でひとことメモを残す（録音も保存）")
                         }
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
@@ -139,14 +140,18 @@ struct QuickCaptureSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("キャンセル") {
                         transcriber.stopRecording()
+                        transcriber.discardRecordedAudio()
                         dismiss()
                     }
                 }
             }
             .onDisappear {
                 transcriber.stopRecording()
+                // 保存せずに閉じた場合は録音を残さない
+                if !didSave { transcriber.discardRecordedAudio() }
             }
             .onAppear {
+                transcriber.recordsAudio = true
                 if !didSetDefaultCategory {
                     selectedCategoryID = categories.first?.id
                     didSetDefaultCategory = true
@@ -169,10 +174,14 @@ struct QuickCaptureSheet: View {
                 originalByteSize: saved.originalByteSize,
                 voiceMemoText: transcriber.transcript.trimmingCharacters(in: .whitespacesAndNewlines),
                 category: categories.first(where: { $0.id == selectedCategoryID }),
-                actionStatus: actionStatus
+                actionStatus: actionStatus,
+                audioFileName: transcriber.recordedAudioFileName,
+                audioDuration: transcriber.recordedAudioFileName == nil ? nil : transcriber.recordedDuration
             )
             modelContext.insert(item)
             try modelContext.save()
+            transcriber.releaseRecordedAudio()
+            didSave = true
             dismiss()
         } catch {
             saveError = "保存に失敗しました: \(error.localizedDescription)"

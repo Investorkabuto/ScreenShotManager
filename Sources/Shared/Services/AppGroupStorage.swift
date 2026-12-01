@@ -39,6 +39,42 @@ public final class AppGroupStorage: Sendable {
         return dir
     }
 
+    /// 録音フォルダのURL
+    public var audioDirectoryURL: URL {
+        let dir = containerURL.appendingPathComponent("Audio", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    /// 録音ファイルのURL
+    public func audioURL(named fileName: String) -> URL {
+        audioDirectoryURL.appendingPathComponent(fileName)
+    }
+
+    /// 録音ファイルを削除する
+    public func deleteAudio(named fileName: String?) {
+        guard let fileName, !fileName.isEmpty else { return }
+        try? FileManager.default.removeItem(at: audioURL(named: fileName))
+    }
+
+    /// 保存済み画像を、長辺が maxPixelSize 以下になるよう縮小しながら読み込む（大きく表示する用）
+    public func loadDownsampledImage(named fileName: String, maxPixelSize: Int) -> UIImage? {
+        guard !fileName.isEmpty else { return nil }
+        let url = imagesDirectoryURL.appendingPathComponent(fileName)
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ] as CFDictionary
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
+
     /// 共有 SwiftData ModelContainer を構築（本体アプリと ShareExtension で同一ストアを共有）
     public static func makeSharedModelContainer() throws -> ModelContainer {
         let schema = Schema([LogItem.self, LogCategory.self])
