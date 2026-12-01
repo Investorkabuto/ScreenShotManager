@@ -1,0 +1,122 @@
+import Foundation
+import SwiftData
+
+/// 記録のアクションステータス（「やること / できた！」）
+public enum ActionStatus: String, Codable, CaseIterable, Sendable {
+    case todo = "todo"
+    case done = "done"
+
+    public var label: String {
+        switch self {
+        case .todo: return "やること"
+        case .done: return "できた！"
+        }
+    }
+
+    public var emoji: String {
+        switch self {
+        case .todo: return "📌"
+        case .done: return "✅"
+        }
+    }
+}
+
+/// 記録元の種別
+public enum LogSourceType: String, Codable, CaseIterable, Sendable {
+    case screenshot = "screenshot"         // アクションボタン / 背面タップ（App Intents）
+    case shareExtension = "shareExtension" // 通常スクショからの共有シート
+    case photoImport = "photoImport"       // 写真アプリからの一括取り込み
+    case camera = "camera"                 // アプリ内クイックカメラ（メモ写真・レシート等）
+}
+
+/// タイムラインの1記録（SwiftData モデル）
+@Model
+public final class LogItem {
+    public var id: UUID
+    /// タイムライン・カレンダー表示の基準となる撮影日時
+    public var capturedAt: Date
+    /// アプリへの登録日時
+    public var createdAt: Date
+    /// 記録元の種別（RawValue保存）
+    public var sourceTypeRaw: String
+    /// App Group 専用領域内の HEIC 圧縮画像ファイル名
+    public var imageFileName: String
+    /// タイムライン高速表示・アーカイブ用の軽量サムネイルファイル名
+    public var thumbnailFileName: String
+    /// 圧縮後のファイルサイズ（バイト）
+    public var compressedByteSize: Int
+    /// 圧縮前の推定サイズ（バイト・節約率表示用）
+    public var originalByteSize: Int
+    /// スマート自動圧縮（アーカイブ）済みフラグ
+    public var isArchivedImage: Bool
+    /// 音声文字起こし・手入力メモ
+    public var voiceMemoText: String
+    /// Vision OCR 抽出テキスト（Phase 2）
+    public var ocrText: String?
+    /// カテゴリー名
+    public var categoryName: String
+    /// アクションステータス（RawValue保存）
+    public var actionStatusRaw: String
+    /// ピン留め（お気に入り・自動圧縮対象外）
+    public var isPinned: Bool
+    /// 撮影時または MapKit 解決済みの位置情報（任意）
+    public var latitude: Double?
+    public var longitude: Double?
+    public var placeName: String?
+    /// レシート等から抽出したゆるい金額メモ（任意・Phase 3）
+    public var extractedAmountYen: Int?
+    /// PhotoKit 取り込み時の重複防止識別子
+    public var sourceAssetIdentifier: String?
+
+    public init(
+        id: UUID = UUID(),
+        capturedAt: Date = Date(),
+        createdAt: Date = Date(),
+        sourceType: LogSourceType = .screenshot,
+        imageFileName: String,
+        thumbnailFileName: String,
+        compressedByteSize: Int = 0,
+        originalByteSize: Int = 0,
+        isArchivedImage: Bool = false,
+        voiceMemoText: String = "",
+        ocrText: String? = nil,
+        categoryName: String = CategoryPreset.defaultCategory.name,
+        actionStatus: ActionStatus = .todo,
+        isPinned: Bool = false,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        placeName: String? = nil,
+        extractedAmountYen: Int? = nil,
+        sourceAssetIdentifier: String? = nil
+    ) {
+        self.id = id
+        self.capturedAt = capturedAt
+        self.createdAt = createdAt
+        self.sourceTypeRaw = sourceType.rawValue
+        self.imageFileName = imageFileName
+        self.thumbnailFileName = thumbnailFileName
+        self.compressedByteSize = compressedByteSize
+        self.originalByteSize = originalByteSize
+        self.isArchivedImage = isArchivedImage
+        self.voiceMemoText = voiceMemoText
+        self.ocrText = ocrText
+        self.categoryName = categoryName
+        self.actionStatusRaw = actionStatus.rawValue
+        self.isPinned = isPinned
+        self.latitude = latitude
+        self.longitude = longitude
+        self.placeName = placeName
+        self.extractedAmountYen = extractedAmountYen
+        self.sourceAssetIdentifier = sourceAssetIdentifier
+    }
+
+    public var actionStatus: ActionStatus {
+        get { ActionStatus(rawValue: actionStatusRaw) ?? .todo }
+        set { actionStatusRaw = newValue.rawValue }
+    }
+
+    public var sourceType: LogSourceType {
+        get { LogSourceType(rawValue: sourceTypeRaw) ?? .screenshot }
+        set { sourceTypeRaw = newValue.rawValue }
+    }
+}
