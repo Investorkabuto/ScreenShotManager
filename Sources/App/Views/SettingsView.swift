@@ -3,10 +3,17 @@ import SwiftUI
 
 /// 4つ目のタブ：スッキリ整理された設定画面
 struct SettingsView: View {
+    @Environment(\.modelContext) private var modelContext
     @Query private var allItems: [LogItem]
+
+    @State private var actionBehavior: ActionButtonBehavior = AppPreferences.shared.actionButtonBehavior
+    @State private var faceIDEnabled: Bool = AppPreferences.shared.isFaceIDLockEnabled
+    @State private var smartDays: Int = AppPreferences.shared.smartCompressionDays
+
     @State private var showPhotoImport = false
     @State private var showShortcutGuide = false
     @State private var showPremiumSheet = false
+    @State private var compressionResultMessage: String?
 
     private var totalCompressedBytes: Int {
         allItems.reduce(0) { $0 + $1.compressedByteSize }
@@ -25,8 +32,33 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                // 上段: よく使う機能だけシンプルに
+                // 上段: 取り込み・アクションボタン動作切替
                 Section("取り込み・撮影") {
+                    Picker("アクションボタンの動作", selection: $actionBehavior) {
+                        ForEach(ActionButtonBehavior.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .onChange(of: actionBehavior) { _, newValue in
+                        AppPreferences.shared.actionButtonBehavior = newValue
+                    }
+
+                    Text(actionBehavior.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Button {
+                        showShortcutGuide = true
+                    } label: {
+                        Label {
+                            Text("ショートカットの初回設定ガイド")
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: "bolt.circle.fill")
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+
                     Button {
                         showPhotoImport = true
                     } label: {
@@ -35,18 +67,6 @@ struct SettingsView: View {
                                 .foregroundStyle(.primary)
                         } icon: {
                             Image(systemName: "square.and.arrow.down.fill")
-                                .foregroundStyle(AppTheme.accent)
-                        }
-                    }
-
-                    Button {
-                        showShortcutGuide = true
-                    } label: {
-                        Label {
-                            Text("アクションボタン・背面タップの設定")
-                                .foregroundStyle(.primary)
-                        } icon: {
-                            Image(systemName: "bolt.circle.fill")
                                 .foregroundStyle(AppTheme.accent)
                         }
                     }
@@ -78,8 +98,20 @@ struct SettingsView: View {
                     }
                 }
 
-                // 中段: プレミアムプラン（課金要素をスッキリ1行に）
-                Section("プラン") {
+                // 中段: プライバシー & プレミアムプラン
+                Section("プライバシー・プラン") {
+                    Toggle(isOn: $faceIDEnabled) {
+                        Label {
+                            Text("Face ID / Touch ID ロック")
+                        } icon: {
+                            Image(systemName: "faceid")
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+                    .onChange(of: faceIDEnabled) { _, newValue in
+                        AppPreferences.shared.isFaceIDLockEnabled = newValue
+                    }
+
                     Button {
                         showPremiumSheet = true
                     } label: {
@@ -107,7 +139,7 @@ struct SettingsView: View {
                     }
                 }
 
-                // 下段: データ・ストレージ情報（必要な人だけ確認）
+                // 下段: データ・ストレージ情報
                 Section("データ管理") {
                     HStack {
                         Text("保存している記録")
@@ -131,6 +163,26 @@ struct SettingsView: View {
                                 .font(.subheadline.bold())
                                 .foregroundStyle(AppTheme.accent)
                         }
+                    }
+
+                    Button {
+                        let report = SmartCompressionService.archiveOldUnpinnedItems(
+                            in: modelContext,
+                            olderThanDays: smartDays
+                        )
+                        if report.archivedCount > 0 {
+                            compressionResultMessage = "\(report.archivedCount)件の古い画像を軽量化し、\(formatMB(report.savedBytes))節約しました"
+                        } else {
+                            compressionResultMessage = "\(smartDays)日以上前の未ピン留め画像はありませんでした。"
+                        }
+                    } label: {
+                        Label("\(smartDays)日以上前の未ピン留め画像を軽量化", systemImage: "archivebox")
+                    }
+
+                    if let msg = compressionResultMessage {
+                        Text(msg)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.accent)
                     }
                 }
             }

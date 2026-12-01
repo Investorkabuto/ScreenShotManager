@@ -40,6 +40,7 @@ targets:
         NSCameraUsageDescription: "メモ写真やレシートを写真フォルダを汚さずに撮影するためにカメラを使用します。"
         NSPhotoLibraryUsageDescription: "写真アプリ内のスクリーンショットをタイムラインへ取り込み・整理するために使用します。"
         NSPhotoLibraryAddUsageDescription: "必要な画像だけを写真アプリへ書き出すために使用します。"
+        NSFaceIDUsageDescription: "タイムラインのプライバシーを保護するために Face ID ロックを使用します。"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.investorkabuto.ScreenShotManager

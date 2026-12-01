@@ -163,29 +163,38 @@ struct QuickCaptureSheet: View {
     private func saveItem() {
         isSaving = true
         transcriber.stopRecording()
-        do {
-            let saved = try AppGroupStorage.shared.saveIsolatedImage(capturedImage)
-            let item = LogItem(
-                capturedAt: capturedAt,
-                sourceType: sourceType,
-                imageFileName: saved.imageFileName,
-                thumbnailFileName: saved.thumbnailFileName,
-                compressedByteSize: saved.compressedByteSize,
-                originalByteSize: saved.originalByteSize,
-                voiceMemoText: transcriber.transcript.trimmingCharacters(in: .whitespacesAndNewlines),
-                category: categories.first(where: { $0.id == selectedCategoryID }),
-                actionStatus: actionStatus,
-                audioFileName: transcriber.recordedAudioFileName,
-                audioDuration: transcriber.recordedAudioFileName == nil ? nil : transcriber.recordedDuration
-            )
-            modelContext.insert(item)
-            try modelContext.save()
-            transcriber.releaseRecordedAudio()
-            didSave = true
-            dismiss()
-        } catch {
-            saveError = "保存に失敗しました: \(error.localizedDescription)"
-            isSaving = false
+        Task {
+            do {
+                let saved = try AppGroupStorage.shared.saveIsolatedImage(capturedImage)
+                let ocrText = await OCRService.recognizeText(from: capturedImage)
+                let memo = transcriber.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                let amount = OCRService.extractApproximateYenAmount(
+                    from: [memo, ocrText ?? ""].joined(separator: "\n")
+                )
+                let item = LogItem(
+                    capturedAt: capturedAt,
+                    sourceType: sourceType,
+                    imageFileName: saved.imageFileName,
+                    thumbnailFileName: saved.thumbnailFileName,
+                    compressedByteSize: saved.compressedByteSize,
+                    originalByteSize: saved.originalByteSize,
+                    voiceMemoText: memo,
+                    ocrText: ocrText,
+                    category: categories.first(where: { $0.id == selectedCategoryID }),
+                    actionStatus: actionStatus,
+                    extractedAmountYen: amount,
+                    audioFileName: transcriber.recordedAudioFileName,
+                    audioDuration: transcriber.recordedAudioFileName == nil ? nil : transcriber.recordedDuration
+                )
+                modelContext.insert(item)
+                try modelContext.save()
+                transcriber.releaseRecordedAudio()
+                didSave = true
+                dismiss()
+            } catch {
+                saveError = "保存に失敗しました: \(error.localizedDescription)"
+                isSaving = false
+            }
         }
     }
 }
