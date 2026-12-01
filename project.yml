@@ -17,18 +17,29 @@ targets:
     sources:
       - path: Sources/Shared
       - path: Sources/App
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: ScreenShotManager
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSMicrophoneUsageDescription: "スクリーンショット撮影直後に音声メモを文字起こしするためにマイクを使用します。"
+        NSSpeechRecognitionUsageDescription: "音声メモを端末内でテキストへ文字起こしするために音声認識を使用します。"
+        NSCameraUsageDescription: "メモ写真やレシートを写真フォルダを汚さずに撮影するためにカメラを使用します。"
+        NSPhotoLibraryUsageDescription: "写真アプリ内のスクリーンショットをタイムラインへ取り込み・整理するために使用します。"
+        NSPhotoLibraryAddUsageDescription: "必要な画像だけを写真アプリへ書き出すために使用します。"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.investorkabuto.ScreenShotManager
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "スクリーンショット撮影直後に音声メモを文字起こしするためにマイクを使用します。"
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "音声メモを端末内でテキストへ文字起こしするために音声認識を使用します。"
-        INFOPLIST_KEY_NSCameraUsageDescription: "メモ写真やレシートを写真フォルダを汚さずに撮影するためにカメラを使用します。"
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "写真アプリ内のスクリーンショットをタイムラインへ取り込み・整理するために使用します。"
-        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "必要な画像だけを写真アプリへ書き出すために使用します。"
+        GENERATE_INFOPLIST_FILE: YES
     entitlements:
       path: ScreenShotManager.entitlements
       properties:
@@ -43,15 +54,20 @@ targets:
     sources:
       - path: Sources/Shared
       - path: Sources/ShareExtension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.investorkabuto.ScreenShotManager.ShareExtension
-        INFOPLIST_KEY_NSExtension:
+    info:
+      path: Sources/ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: ScreenShotManager
+        NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
           NSExtensionAttributes:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsImageWithMaxCount: 10
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.investorkabuto.ScreenShotManager.ShareExtension
+        GENERATE_INFOPLIST_FILE: YES
     entitlements:
       path: ShareExtension.entitlements
       properties:
