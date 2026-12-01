@@ -48,5 +48,6 @@ struct MainTabView: View {
                 }
                 .tag(AppTab.settings)
         }
+        .tint(AppTheme.accent)
     }
 }
