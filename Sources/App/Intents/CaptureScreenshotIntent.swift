@@ -9,9 +9,7 @@ struct CaptureScreenshotIntent: AppIntent {
     static var description = IntentDescription(
         "写真フォルダを汚さず、設定メニューで選んだ動作（即音声メモ / 3択メニュー / 即保存）で記録します。"
     )
-    static var openAppWhenRun: Bool {
-        AppPreferences.shared.actionButtonBehavior != .screenshotSilent
-    }
+    static var openAppWhenRun: Bool = true
 
     @Parameter(
         title: "スクリーンショット画像",
