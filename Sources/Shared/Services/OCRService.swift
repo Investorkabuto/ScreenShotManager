@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import Vision
+@preconcurrency import Vision
 
 /// Vision Framework を使った完全オンデバイス OCR（日本語・英語）＆ SNSアカウント・金額抽出ヘルパー
 public enum OCRService {
@@ -9,21 +9,21 @@ public enum OCRService {
         guard let cgImage = image.cgImage else { return nil }
 
         return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { req, _ in
-                guard let observations = req.results as? [VNRecognizedTextObservation] else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
-                let joined = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                continuation.resume(returning: joined.isEmpty ? nil : joined)
-            }
-            request.recognitionLanguages = ["ja-JP", "en-US"]
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
             DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest { req, _ in
+                    guard let observations = req.results as? [VNRecognizedTextObservation] else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                    let joined = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                    continuation.resume(returning: joined.isEmpty ? nil : joined)
+                }
+                request.recognitionLanguages = ["ja-JP", "en-US"]
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
+
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
                 do {
                     try handler.perform([request])
                 } catch {

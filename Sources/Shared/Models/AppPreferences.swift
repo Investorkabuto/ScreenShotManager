@@ -30,7 +30,9 @@ public enum ActionButtonBehavior: String, CaseIterable, Identifiable, Sendable {
 public final class AppPreferences: Sendable {
     public static let shared = AppPreferences()
 
-    private let defaults: UserDefaults
+    private var defaults: UserDefaults {
+        UserDefaults(suiteName: AppGroupStorage.appGroupIdentifier) ?? .standard
+    }
 
     private enum Keys {
         static let actionButtonBehavior = "actionButtonBehavior"
@@ -47,9 +49,7 @@ public final class AppPreferences: Sendable {
         case voiceOnly
     }
 
-    private init() {
-        self.defaults = UserDefaults(suiteName: AppGroupStorage.appGroupIdentifier) ?? .standard
-    }
+    private init() {}
 
     public var actionButtonBehavior: ActionButtonBehavior {
         get {
