@@ -20,8 +20,9 @@ struct CaptureScreenshotIntent: AppIntent {
     @Parameter(title: "メモ（任意）")
     var memo: String?
 
-    @Parameter(title: "カテゴリー", default: "開発・仕事")
-    var categoryName: String
+    /// カテゴリー名。アプリに同じ名前のカテゴリーがなければ「未分類」になる。
+    @Parameter(title: "カテゴリー名（任意）")
+    var categoryName: String?
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -32,6 +33,8 @@ struct CaptureScreenshotIntent: AppIntent {
         let saved = try AppGroupStorage.shared.saveIsolatedImage(uiImage)
         let container = try AppGroupStorage.makeSharedModelContainer()
         let context = ModelContext(container)
+        CategoryStore.prepare(in: context)
+        let category = categoryName.flatMap { CategoryStore.find(named: $0, in: context) }
 
         let item = LogItem(
             capturedAt: Date(),
@@ -41,7 +44,7 @@ struct CaptureScreenshotIntent: AppIntent {
             compressedByteSize: saved.compressedByteSize,
             originalByteSize: saved.originalByteSize,
             voiceMemoText: memo ?? "",
-            categoryName: categoryName,
+            category: category,
             actionStatus: .todo
         )
         context.insert(item)

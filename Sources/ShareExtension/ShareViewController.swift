@@ -68,7 +68,10 @@ private struct ShareExtensionView: View {
     let onCancel: () -> Void
 
     @State private var memoText: String = ""
-    @State private var selectedCategory: String = CategoryPreset.defaultCategory.name
+    @State private var categories: [LogCategory] = []
+    @State private var selectedCategoryID: UUID?
+    @State private var context: ModelContext?
+    @State private var errorMessage: String?
     @State private var actionStatus: ActionStatus = .todo
     @State private var isSaving = false
 
@@ -94,28 +97,12 @@ private struct ShareExtensionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(CategoryPreset.defaults) { cat in
-                            let selected = selectedCategory == cat.name
-                            Button {
-                                selectedCategory = cat.name
-                            } label: {
-                                Text("\(cat.icon) \(cat.name)")
-                                    .font(.caption.weight(selected ? .bold : .regular))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(selected ? Color.accentColor : Color(.secondarySystemBackground), in: Capsule())
-                                    .foregroundStyle(selected ? .white : .primary)
-                            }
-                        }
-                    }
-                }
+                CategoryChipPicker(categories: categories, selection: $selectedCategoryID)
 
                 TextField("ひとことメモ（音声入力キーボードも使えます）", text: $memoText, axis: .vertical)
                     .lineLimit(3...5)
                     .padding(10)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                    .background(AppTheme.fill, in: RoundedRectangle(cornerRadius: 12))
 
                 Spacer()
 
@@ -126,10 +113,16 @@ private struct ShareExtensionView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
-                        .foregroundStyle(.white)
+                        .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(AppTheme.onAccent)
                 }
                 .disabled(sharedImage == nil || isSaving)
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             }
             .padding()
             .navigationTitle("ScreenShotManager")
@@ -139,6 +132,22 @@ private struct ShareExtensionView: View {
                     Button("キャンセル", action: onCancel)
                 }
             }
+            .onAppear(perform: loadCategories)
+        }
+        .tint(AppTheme.accent)
+    }
+
+    private func loadCategories() {
+        guard context == nil else { return }
+        do {
+            let container = try AppGroupStorage.makeSharedModelContainer()
+            let newContext = ModelContext(container)
+            CategoryStore.prepare(in: newContext)
+            categories = CategoryStore.fetchAll(in: newContext)
+            selectedCategoryID = categories.first?.id
+            context = newContext
+        } catch {
+            errorMessage = "保存先を開けませんでした。"
         }
     }
 
@@ -146,9 +155,12 @@ private struct ShareExtensionView: View {
         guard let sharedImage else { return }
         isSaving = true
         do {
+            guard let context else {
+                isSaving = false
+                errorMessage = "保存先を開けませんでした。"
+                return
+            }
             let saved = try AppGroupStorage.shared.saveIsolatedImage(sharedImage)
-            let container = try AppGroupStorage.makeSharedModelContainer()
-            let context = ModelContext(container)
             let item = LogItem(
                 capturedAt: Date(),
                 sourceType: .shareExtension,
@@ -157,7 +169,7 @@ private struct ShareExtensionView: View {
                 compressedByteSize: saved.compressedByteSize,
                 originalByteSize: saved.originalByteSize,
                 voiceMemoText: memoText.trimmingCharacters(in: .whitespacesAndNewlines),
-                categoryName: selectedCategory,
+                category: categories.first(where: { $0.id == selectedCategoryID }),
                 actionStatus: actionStatus
             )
             context.insert(item)
@@ -165,6 +177,7 @@ private struct ShareExtensionView: View {
             onFinish()
         } catch {
             isSaving = false
+            errorMessage = "保存に失敗しました。"
         }
     }
 }

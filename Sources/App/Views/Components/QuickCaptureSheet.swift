@@ -11,7 +11,11 @@ struct QuickCaptureSheet: View {
     let capturedAt: Date
 
     @State private var transcriber = VoiceTranscriber()
-    @State private var selectedCategory: String = CategoryPreset.defaultCategory.name
+    @State private var didSave = false
+    @Query(sort: [SortDescriptor(\LogCategory.sortOrder), SortDescriptor(\LogCategory.createdAt)])
+    private var categories: [LogCategory]
+    @State private var selectedCategoryID: UUID?
+    @State private var didSetDefaultCategory = false
     @State private var actionStatus: ActionStatus = .todo
     @State private var isSaving = false
     @State private var saveError: String?
@@ -56,40 +60,15 @@ struct QuickCaptureSheet: View {
                         Text("カテゴリー")
                             .font(.subheadline.bold())
                         Spacer()
-                        Button {
-                            actionStatus = (actionStatus == .todo) ? .done : .todo
-                        } label: {
-                            Text("\(actionStatus.emoji) \(actionStatus == .todo ? "これからやること" : "できた！（記録）")")
-                                .font(.caption.bold())
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    actionStatus == .todo ? Color.accentColor.opacity(0.15) : Color.green.opacity(0.15),
-                                    in: Capsule()
-                                )
+                        Picker("状態", selection: $actionStatus) {
+                            Text("やること").tag(ActionStatus.todo)
+                            Text("完了").tag(ActionStatus.done)
                         }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(CategoryPreset.defaults) { cat in
-                                let isSelected = selectedCategory == cat.name
-                                Button {
-                                    selectedCategory = cat.name
-                                } label: {
-                                    Text("\(cat.icon) \(cat.name)")
-                                        .font(.caption.weight(isSelected ? .bold : .regular))
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            isSelected ? Color.accentColor : Color(.secondarySystemBackground),
-                                            in: Capsule()
-                                        )
-                                        .foregroundStyle(isSelected ? .white : .primary)
-                                }
-                            }
-                        }
-                    }
+                    CategoryChipPicker(categories: categories, selection: $selectedCategoryID)
                 }
 
                 // オンデバイス音声メモ入力
@@ -108,7 +87,7 @@ struct QuickCaptureSheet: View {
                     TextEditor(text: $transcriber.transcript)
                         .frame(minHeight: 88)
                         .padding(8)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                        .background(AppTheme.fill, in: RoundedRectangle(cornerRadius: 12))
 
                     Button {
                         Task {
@@ -121,7 +100,7 @@ struct QuickCaptureSheet: View {
                     } label: {
                         HStack {
                             Image(systemName: transcriber.isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                            Text(transcriber.isRecording ? "音声入力を止める" : "声でひとことメモを残す")
+                            Text(transcriber.isRecording ? "録音を止める" : "声でひとことメモを残す（録音も保存）")
                         }
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
@@ -149,8 +128,8 @@ struct QuickCaptureSheet: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18))
-                        .foregroundStyle(.white)
+                        .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(AppTheme.onAccent)
                 }
                 .disabled(isSaving)
             }
@@ -161,12 +140,22 @@ struct QuickCaptureSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("キャンセル") {
                         transcriber.stopRecording()
+                        transcriber.discardRecordedAudio()
                         dismiss()
                     }
                 }
             }
             .onDisappear {
                 transcriber.stopRecording()
+                // 保存せずに閉じた場合は録音を残さない
+                if !didSave { transcriber.discardRecordedAudio() }
+            }
+            .onAppear {
+                transcriber.recordsAudio = true
+                if !didSetDefaultCategory {
+                    selectedCategoryID = categories.first?.id
+                    didSetDefaultCategory = true
+                }
             }
         }
     }
@@ -184,11 +173,15 @@ struct QuickCaptureSheet: View {
                 compressedByteSize: saved.compressedByteSize,
                 originalByteSize: saved.originalByteSize,
                 voiceMemoText: transcriber.transcript.trimmingCharacters(in: .whitespacesAndNewlines),
-                categoryName: selectedCategory,
-                actionStatus: actionStatus
+                category: categories.first(where: { $0.id == selectedCategoryID }),
+                actionStatus: actionStatus,
+                audioFileName: transcriber.recordedAudioFileName,
+                audioDuration: transcriber.recordedAudioFileName == nil ? nil : transcriber.recordedDuration
             )
             modelContext.insert(item)
             try modelContext.save()
+            transcriber.releaseRecordedAudio()
+            didSave = true
             dismiss()
         } catch {
             saveError = "保存に失敗しました: \(error.localizedDescription)"
