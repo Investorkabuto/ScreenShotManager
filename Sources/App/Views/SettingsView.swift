@@ -26,7 +26,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 // 上段: よく使う機能だけシンプルに
-                Section("とりこみ・かんたん撮影") {
+                Section("取り込み・撮影") {
                     Button {
                         showPhotoImport = true
                     } label: {
@@ -47,7 +47,20 @@ struct SettingsView: View {
                                 .foregroundStyle(.primary)
                         } icon: {
                             Image(systemName: "bolt.circle.fill")
-                                .foregroundStyle(AppTheme.lavender)
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+                }
+
+                Section("整理") {
+                    NavigationLink {
+                        CategoryEditorView()
+                    } label: {
+                        Label {
+                            Text("カテゴリー管理")
+                        } icon: {
+                            Image(systemName: "folder")
+                                .foregroundStyle(AppTheme.accent)
                         }
                     }
                 }
@@ -60,16 +73,9 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "crown.fill")
                                 .font(.title3)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppTheme.onAccent)
                                 .frame(width: 36, height: 36)
-                                .background(
-                                    LinearGradient(
-                                        colors: [AppTheme.accent, AppTheme.lavender],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    in: RoundedRectangle(cornerRadius: 12)
-                                )
+                                .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 10))
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("プレミアムプラン（Pro）")
@@ -110,7 +116,7 @@ struct SettingsView: View {
                             Spacer()
                             Text("\(savedPercent)% オフ")
                                 .font(.subheadline.bold())
-                                .foregroundStyle(AppTheme.mint)
+                                .foregroundStyle(AppTheme.accent)
                         }
                     }
                 }
@@ -147,7 +153,7 @@ private struct ShortcutGuideSheet: View {
 
                 stepRow(num: "1", title: "「ショートカット」アプリを開く", desc: "右上の「＋」から新しいショートカットを作成します。")
                 stepRow(num: "2", title: "2つのアクションを追加", desc: "「スクリーンショットを撮る」→「ScreenShotManager に記録」の順に追加します。")
-                stepRow(num: "3", title: "ボタンに割り当て", desc: "iPhoneの「設定」からアクションボタン、または「アクセシビリティ → タッチ → 背面タップ」に割り当てれば完了！")
+                stepRow(num: "3", title: "ボタンに割り当て", desc: "iPhoneの「設定」からアクションボタン、または「アクセシビリティ → タッチ → 背面タップ」に割り当てれば完了です。")
 
                 Spacer()
             }
@@ -167,7 +173,7 @@ private struct ShortcutGuideSheet: View {
         HStack(alignment: .top, spacing: 12) {
             Text(num)
                 .font(.caption.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(AppTheme.onAccent)
                 .frame(width: 24, height: 24)
                 .background(AppTheme.accent, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
@@ -186,8 +192,9 @@ private struct PremiumInfoSheet: View {
         NavigationStack {
             VStack(spacing: 18) {
                 VStack(spacing: 8) {
-                    Text("👑")
-                        .font(.system(size: 44))
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(AppTheme.accent)
                     Text("プレミアムプラン（Pro）")
                         .font(.title3.bold())
                     Text("毎日の記録はずっと無料。\nさらに便利に使いたい方向けのオプションです。")
@@ -204,7 +211,7 @@ private struct PremiumInfoSheet: View {
                     featureRow(icon: "faceid", title: "Face ID ロック", desc: "誰にも見られない自分だけの外部脳として安心保護")
                 }
                 .padding(18)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24))
+                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
 
                 Spacer()
 

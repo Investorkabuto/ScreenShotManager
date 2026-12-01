@@ -41,7 +41,7 @@ public final class AppGroupStorage: Sendable {
 
     /// 共有 SwiftData ModelContainer を構築（本体アプリと ShareExtension で同一ストアを共有）
     public static func makeSharedModelContainer() throws -> ModelContainer {
-        let schema = Schema([LogItem.self])
+        let schema = Schema([LogItem.self, LogCategory.self])
         let storeURL = shared.containerURL.appendingPathComponent("ScreenShotManager.store")
         let config = ModelConfiguration(schema: schema, url: storeURL)
         return try ModelContainer(for: schema, configurations: [config])

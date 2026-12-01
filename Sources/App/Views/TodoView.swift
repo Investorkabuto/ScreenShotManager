@@ -1,231 +1,142 @@
 import SwiftData
 import SwiftUI
 
-/// 2つ目のタブ：「やること / できた！」（可愛く温かみのあるパステルデザイン）
+/// 2つ目のタブ：「やること」
+///
+/// 上に残り件数と進捗バー、その下に「未完了／完了」の切り替え、1つのリストに記録を並べる。
+/// 左の丸をタップすると完了になる。
 struct TodoView: View {
     @Query(sort: \LogItem.capturedAt, order: .reverse) private var allItems: [LogItem]
     @State private var filterStatus: ActionStatus = .todo
 
-    private var todoItems: [LogItem] {
-        allItems.filter { $0.actionStatus == .todo }
-    }
-
-    private var doneItems: [LogItem] {
-        allItems.filter { $0.actionStatus == .done }
-    }
-
-    private var displayedItems: [LogItem] {
-        filterStatus == .todo ? todoItems : doneItems
-    }
-
-    private var completionProgress: Double {
-        let total = allItems.count
-        guard total > 0 else { return 0 }
-        return Double(doneItems.count) / Double(total)
-    }
-
     var body: some View {
+        let todoItems = allItems.filter { $0.actionStatus == .todo }
+        let doneItems = allItems.filter { $0.actionStatus == .done }
+        let displayed = filterStatus == .todo ? todoItems : doneItems
+
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    // 1. 達成度リング付きウェルカムカード
-                    progressHeaderCard
+                VStack(spacing: 14) {
+                    summaryCard(todo: todoItems.count, done: doneItems.count, total: allItems.count)
 
-                    // 2. パステルグラデーションの「今日のまとめ」カード
-                    dailySummaryCard
+                    Picker("表示", selection: $filterStatus) {
+                        Text("未完了 \(todoItems.count)").tag(ActionStatus.todo)
+                        Text("完了 \(doneItems.count)").tag(ActionStatus.done)
+                    }
+                    .pickerStyle(.segmented)
 
-                    // 3. カスタムピル切替（標準セグメントを廃止して可愛く）
-                    customSegmentBar
-
-                    // 4. リスト本体
-                    if displayedItems.isEmpty {
-                        emptyStateCard
+                    if displayed.isEmpty {
+                        emptyState
                     } else {
-                        LazyVStack(spacing: 14) {
-                            ForEach(displayedItems) { item in
-                                LogCardView(item: item, showDate: true)
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(displayed.enumerated()), id: \.element.id) { index, item in
+                                if index > 0 {
+                                    Divider().padding(.leading, 52)
+                                }
+                                TodoRow(item: item)
                             }
                         }
+                        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
                     }
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
                 .padding(.bottom, 28)
             }
-            .background(AppTheme.softBackground.ignoresSafeArea())
+            .background(AppTheme.background)
             .navigationTitle("やること")
             .navigationBarTitleDisplayMode(.large)
         }
     }
 
-    // MARK: - Subviews
+    private func summaryCard(todo: Int, done: Int, total: Int) -> some View {
+        let progress = total > 0 ? Double(done) / Double(total) : 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(todo)")
+                    .font(.system(size: 28, weight: .bold).monospacedDigit())
+                + Text(" 件 残り")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(total) 件中 \(done) 件完了")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: progress)
+                .tint(AppTheme.accent)
+                .animation(.easeOut(duration: 0.35), value: progress)
+        }
+        .padding(16)
+        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
+    }
 
-    private var progressHeaderCard: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .stroke(AppTheme.accent.opacity(0.16), lineWidth: 9)
-                Circle()
-                    .trim(from: 0, to: completionProgress)
-                    .stroke(
-                        AngularGradient(
-                            colors: [AppTheme.accent, AppTheme.lavender, AppTheme.accent],
-                            center: .center
-                        ),
-                        style: StrokeStyle(lineWidth: 9, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .animation(.spring(duration: 0.5), value: completionProgress)
+    private var emptyState: some View {
+        ContentUnavailableView(
+            filterStatus == .todo ? "未完了の記録はありません" : "完了した記録はありません",
+            systemImage: "checkmark.circle",
+            description: Text(
+                filterStatus == .todo
+                    ? "タイムラインで追加した記録がここに表示されます。"
+                    : "左の丸をタップすると完了になります。"
+            )
+        )
+        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity)
+        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+    }
+}
 
-                VStack(spacing: 0) {
-                    Text("\(Int(completionProgress * 100))%")
-                        .font(.subheadline.bold().monospacedDigit())
-                    Text("達成")
-                        .font(.system(size: 10, weight: .medium))
+/// 「やること」の1行（リマインダー風）
+private struct TodoRow: View {
+    @Bindable var item: LogItem
+
+    var body: some View {
+        let isDone = item.actionStatus == .done
+        HStack(alignment: .top, spacing: 10) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    item.actionStatus = isDone ? .todo : .done
+                }
+            } label: {
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 24, weight: .light))
+                    .foregroundStyle(isDone ? AppTheme.accent : Color(.tertiaryLabel))
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isDone ? "未完了に戻す" : "完了にする")
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    CategoryInlineLabel(category: item.category)
+                    Spacer(minLength: 4)
+                    Text(AppFormatters.monthDayTime.string(from: item.capturedAt))
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-            }
-            .frame(width: 68, height: 68)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(todoItems.isEmpty ? "ぜんぶクリア！えらい✨" : "あと \(todoItems.count) つで完了だよ🌷")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                Text(item.voiceMemoText.isEmpty ? "メモなし" : item.voiceMemoText)
+                    .font(.subheadline)
+                    .foregroundStyle(item.voiceMemoText.isEmpty || isDone ? .secondary : .primary)
+                    .lineLimit(3)
 
-                Text("できた！ \(doneItems.count) 件  ・  ぜんぶで \(allItems.count) 件")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(18)
-        .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: 26))
-        .shadow(color: AppTheme.accent.opacity(0.08), radius: 12, x: 0, y: 6)
-    }
+                if let place = item.placeName, !place.isEmpty {
+                    Label(place, systemImage: "mappin.and.ellipse")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
 
-    private var dailySummaryCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
-                    .background(AppTheme.lavender, in: Circle())
-
-                Text("今日のまとめ")
-                    .font(.subheadline.bold())
-
-                Spacer()
-
-                Text("オンデバイスAI")
-                    .font(.caption2.weight(.medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(AppTheme.cardBackground.opacity(0.8), in: Capsule())
-                    .foregroundStyle(.secondary)
+                LogItemActionButtons(item: item)
+                    .padding(.top, 6)
             }
 
-            Text(summaryMessage)
-                .font(.subheadline)
-                .lineSpacing(4)
-                .foregroundStyle(.primary.opacity(0.88))
+            LogThumbnail(fileName: item.thumbnailFileName, width: 56, height: 72)
         }
-        .padding(18)
-        .background(AppTheme.pastelGradient, in: RoundedRectangle(cornerRadius: 26))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26)
-                .stroke(AppTheme.lavender.opacity(0.25), lineWidth: 1)
-        )
-    }
-
-    private var summaryMessage: String {
-        if allItems.isEmpty {
-            return "気になる画面やカフェ・レシートを残すと、ここに今日のふりかえりが自動でまとまります☕"
-        } else if todoItems.isEmpty {
-            return "今日のやることはすべて完了しています！ゆっくり休んでくださいね✨"
-        } else {
-            return "これからやることが \(todoItems.count) 件あります。できたものからタップしてチェックを入れていきましょう🌸"
-        }
-    }
-
-    private var customSegmentBar: some View {
-        HStack(spacing: 8) {
-            segmentPill(
-                title: "これからやること",
-                emoji: "📌",
-                count: todoItems.count,
-                status: .todo,
-                activeColor: AppTheme.accent
-            )
-            segmentPill(
-                title: "できた！",
-                emoji: "🌷",
-                count: doneItems.count,
-                status: .done,
-                activeColor: AppTheme.mint
-            )
-        }
-        .padding(5)
-        .background(AppTheme.cardBackground, in: Capsule())
-        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
-    }
-
-    @ViewBuilder
-    private func segmentPill(
-        title: String,
-        emoji: String,
-        count: Int,
-        status: ActionStatus,
-        activeColor: Color
-    ) -> some View {
-        let isSelected = filterStatus == status
-        Button {
-            withAnimation(.spring(duration: 0.25)) {
-                filterStatus = status
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(emoji)
-                Text(title)
-                    .font(.caption.bold())
-                Text("\(count)")
-                    .font(.caption2.bold().monospacedDigit())
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        isSelected ? Color.white.opacity(0.28) : Color(.secondarySystemBackground),
-                        in: Capsule()
-                    )
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(isSelected ? activeColor : Color.clear, in: Capsule())
-            .foregroundStyle(isSelected ? .white : .secondary)
-        }
-    }
-
-    private var emptyStateCard: some View {
-        VStack(spacing: 12) {
-            Text(filterStatus == .todo ? "🎉" : "🌸")
-                .font(.system(size: 40))
-
-            Text(filterStatus == .todo ? "やることはぜんぶ片付きました！" : "まだ「できた！」はありません")
-                .font(.headline)
-
-            Text(
-                filterStatus == .todo
-                    ? "タイムラインに新しいスクショやメモを追加すると、ここに並びます。"
-                    : "カードの「📌 やること」をタップすると、こちらに気持ちよく移動します。"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .lineSpacing(3)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-        .padding(.horizontal, 24)
-        .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: 28))
-        .shadow(color: Color.black.opacity(0.03), radius: 10, x: 0, y: 4)
+        .padding(.vertical, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, 12)
     }
 }

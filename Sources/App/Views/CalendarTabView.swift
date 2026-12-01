@@ -30,11 +30,17 @@ struct CalendarTabView: View {
         return result
     }
 
+    /// 記録がある日（1回だけ計算する）
+    private var recordDays: Set<Date> {
+        Set(allItems.map { calendar.startOfDay(for: $0.capturedAt) })
+    }
+
     private var selectedDateItems: [LogItem] {
         allItems.filter { calendar.isDate($0.capturedAt, inSameDayAs: selectedDate) }
     }
 
     var body: some View {
+        let recordDaySet = recordDays
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
@@ -47,7 +53,7 @@ struct CalendarTabView: View {
                         } label: {
                             Image(systemName: "chevron.left")
                                 .frame(width: 34, height: 34)
-                                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
+                                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 12))
                         }
 
                         Spacer()
@@ -64,7 +70,7 @@ struct CalendarTabView: View {
                         } label: {
                             Image(systemName: "chevron.right")
                                 .frame(width: 34, height: 34)
-                                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
+                                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
 
@@ -80,7 +86,7 @@ struct CalendarTabView: View {
                             ForEach(Array(monthDays.enumerated()), id: \.offset) { _, dateOpt in
                                 if let date = dateOpt {
                                     let isSelected = calendar.isDate(date, inSameDayAs: selectedDate)
-                                    let hasItems = allItems.contains { calendar.isDate($0.capturedAt, inSameDayAs: date) }
+                                    let hasItems = recordDaySet.contains(calendar.startOfDay(for: date))
 
                                     Button {
                                         selectedDate = date
@@ -89,16 +95,16 @@ struct CalendarTabView: View {
                                             Text("\(calendar.component(.day, from: date))")
                                                 .font(.subheadline.weight(isSelected ? .bold : .regular))
                                             Circle()
-                                                .fill(hasItems ? (isSelected ? Color.white : Color.accentColor) : Color.clear)
+                                                .fill(hasItems ? (isSelected ? AppTheme.onAccent : AppTheme.accent) : Color.clear)
                                                 .frame(width: 5, height: 5)
                                         }
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 6)
                                         .background(
-                                            isSelected ? Color.accentColor : Color.clear,
+                                            isSelected ? AppTheme.accent : Color.clear,
                                             in: RoundedRectangle(cornerRadius: 14)
                                         )
-                                        .foregroundStyle(isSelected ? .white : .primary)
+                                        .foregroundStyle(isSelected ? AppTheme.onAccent : Color.primary)
                                     }
                                 } else {
                                     Color.clear.frame(height: 36)
@@ -107,7 +113,7 @@ struct CalendarTabView: View {
                         }
                     }
                     .padding(14)
-                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 24))
+                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
 
                     // 選択日の記録プレビュー
                     VStack(alignment: .leading, spacing: 12) {
@@ -116,10 +122,10 @@ struct CalendarTabView: View {
                                 .font(.subheadline.bold())
                             Spacer()
                             if !selectedDateItems.isEmpty {
-                                Button("タイムラインで見る →") {
+                                Button("タイムラインで見る") {
                                     onJumpToTimeline(selectedDate)
                                 }
-                                .font(.caption.bold())
+                                .font(.subheadline)
                             }
                         }
 
@@ -129,32 +135,26 @@ struct CalendarTabView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(24)
-                                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 24))
+                                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
                         } else {
                             ForEach(selectedDateItems) { item in
-                                LogCardView(item: item, showDate: false)
+                                LogCardView(item: item)
                             }
                         }
                     }
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background(AppTheme.background)
             .navigationTitle("カレンダー")
         }
     }
 
     private func monthTitle(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ja_JP")
-        f.dateFormat = "yyyy年M月"
-        return f.string(from: date)
+        AppFormatters.month.string(from: date)
     }
 
     private func dayTitle(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ja_JP")
-        f.dateFormat = "M月d日(E)"
-        return f.string(from: date)
+        AppFormatters.dayTitle.string(from: date)
     }
 }

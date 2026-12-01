@@ -11,26 +11,36 @@ ScreenShotManager/
 └── Sources/
     ├── Shared/                         # 本体アプリ & ShareExtension 共通モジュール
     │   ├── Models/
-    │   │   ├── LogItem.swift           # SwiftData モデル定義
-    │   │   └── CategoryPreset.swift    # カテゴリー定義（アイコン・デフォルト値）
-    │   └── Services/
-    │       ├── AppGroupStorage.swift   # App Group 隔離保存・HEIC圧縮・サムネイル生成
-    │       └── VoiceTranscriber.swift  # オンデバイス音声文字起こし（Speech Framework）
+    │   │   ├── LogItem.swift           # SwiftData モデル（記録）
+    │   │   ├── LogCategory.swift       # SwiftData モデル（ユーザーが編集できるカテゴリー）
+    │   │   └── CategoryPreset.swift    # 初期カテゴリーと選べるアイコン
+    │   ├── Services/
+    │   │   ├── AppGroupStorage.swift   # App Group 隔離保存・HEIC圧縮・サムネイル生成
+    │   │   ├── CategoryStore.swift     # カテゴリーの初期登録・旧データ移行・並べ替え・削除
+    │   │   └── VoiceTranscriber.swift  # オンデバイス音声文字起こし（Speech Framework）
+    │   ├── Theme/
+    │   │   └── AppTheme.swift          # 色（グレー＋エメラルド）と日付フォーマッタ
+    │   └── Views/
+    │       └── CategoryChipPicker.swift # 保存時のカテゴリー選択チップ
     ├── App/                            # 本体アプリ（iOS / iPadOS）
     │   ├── ScreenShotManagerApp.swift  # アプリエントリーポイント（SwiftData初期化）
     │   ├── Intents/
     │   │   └── CaptureScreenshotIntent.swift # App Intents（アクションボタン / 背面タップ連携）
+    │   ├── Services/
+    │   │   └── CategoryClassifier.swift # Vision OCR ＋ Foundation Models による分類・新カテゴリー提案
     │   └── Views/
     │       ├── MainTabView.swift       # 4タブ（タイムライン / やること / カレンダー / 設定）
-    │       ├── TimelineView.swift      # 横スライド日付バー・左上☰メニュー・折りたたみ検索
-    │       ├── TodoView.swift          # 「やること / できた！」＋オンデバイスAIまとめ枠
+    │       ├── TimelineView.swift      # 時刻の線つきタイムライン・日付バー・左上☰カテゴリーメニュー・検索
+    │       ├── TodoView.swift          # 残り件数・進捗バー・「未完了 / 完了」リスト
+    │       ├── CategoryEditorView.swift # カテゴリーの追加・編集・並べ替え・削除・AI提案
     │       ├── CalendarTabView.swift   # 月間カレンダー＋選択日プレビュー
     │       ├── SettingsView.swift      # ストレージ節約メーター・設定・Proプレビュー
     │       └── Components/
-    │           ├── LogCardView.swift       # 共通カードUI（やることトグル・SNS共有）
+    │           ├── LogCardView.swift       # タイムライン・カレンダー共通の記録カード
+    │           ├── LogItemComponents.swift # サムネイルキャッシュ・操作ボタン（共有／…メニュー／削除確認）
     │           ├── QuickCaptureSheet.swift # 撮影直後の音声メモ＋カテゴリー選択シート
     │           ├── CameraPickerView.swift  # アプリ内カメラ（写真フォルダ非保存）
-    │           ├── PhotoImportSheet.swift  # PhotoKit スクショ自動抽出＆一括削除
+    │           ├── PhotoImportSheet.swift  # 日付で絞れるスクショ取り込み・AI分類の確認
     │           └── ShareHelper.swift       # X / Instagram 共有・画像コピー・1枚書き出し
     └── ShareExtension/                 # OS標準スクショ共有用 Share Extension
         └── ShareViewController.swift   # 共有シートからアプリ切替なしで保存
@@ -52,7 +62,13 @@ ScreenShotManager/
 - `Speech` フレームワークの `SFSpeechRecognizer`（`requiresOnDeviceRecognition = true` 優先）で、完全ローカル・オフライン・API課金ゼロの文字起こしを実装。
 - iOS 26 SDK 環境では `SpeechAnalyzer` / `SpeechTranscriber` への差し替えが容易なプロトコル構成。
 
-### 2.4 アクションボタン / 背面タップ連携（`CaptureScreenshotIntent.swift`）
+### 2.4 カテゴリーと Apple Intelligence
+- カテゴリーは `LogCategory`（SwiftData）として保存し、記録とはリレーションで結ぶ。名前を変えても記録との対応は崩れない。削除時は記録を未分類（`nil`）か別カテゴリーに移す。
+- 起動時（本体アプリ・Share Extension・App Intent のどこでも）に `CategoryStore.prepare` が初期カテゴリーを登録し、旧バージョンの `categoryName` 文字列を `category` に移す。
+- `CategoryClassifier` は Vision でスクショ内の文字を読み取り、Foundation Models（iOS 26 以降、Apple Intelligence 対応端末）でカテゴリーを1つ選ぶ。`#if canImport(FoundationModels)` で囲んでいるため、古い SDK でもビルドでき、使えない端末では手動選択になる。
+- iOS 27 で追加された画像そのものの入力には未対応（今後の拡張）。
+
+### 2.5 アクションボタン / 背面タップ連携（`CaptureScreenshotIntent.swift`）
 - `AppIntent` に `IntentFile`（画像）を受け取るパラメータを定義。
 - ユーザーはiOSショートカットアプリで「スクリーンショットを撮る → ScreenShotManagerに記録する」の2アクションを登録し、アクションボタンまたは背面タップに割り当てるだけで、**写真フォルダを経由せず1アクション記録**が可能。
 

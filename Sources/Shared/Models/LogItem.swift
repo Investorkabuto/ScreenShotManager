@@ -9,7 +9,7 @@ public enum ActionStatus: String, Codable, CaseIterable, Sendable {
     public var label: String {
         switch self {
         case .todo: return "やること"
-        case .done: return "できた！"
+        case .done: return "完了"
         }
     }
 
@@ -53,8 +53,11 @@ public final class LogItem {
     public var voiceMemoText: String
     /// Vision OCR 抽出テキスト（Phase 2）
     public var ocrText: String?
-    /// カテゴリー名
+    /// 旧バージョンのカテゴリー名（移行用）。新しい記録では空文字。
+    /// 現在のカテゴリーは `category` を使う。
     public var categoryName: String
+    /// カテゴリー（nil は「未分類」）
+    public var category: LogCategory?
     /// アクションステータス（RawValue保存）
     public var actionStatusRaw: String
     /// ピン留め（お気に入り・自動圧縮対象外）
@@ -80,7 +83,7 @@ public final class LogItem {
         isArchivedImage: Bool = false,
         voiceMemoText: String = "",
         ocrText: String? = nil,
-        categoryName: String = CategoryPreset.defaultCategory.name,
+        category: LogCategory? = nil,
         actionStatus: ActionStatus = .todo,
         isPinned: Bool = false,
         latitude: Double? = nil,
@@ -100,7 +103,8 @@ public final class LogItem {
         self.isArchivedImage = isArchivedImage
         self.voiceMemoText = voiceMemoText
         self.ocrText = ocrText
-        self.categoryName = categoryName
+        self.categoryName = ""
+        self.category = category
         self.actionStatusRaw = actionStatus.rawValue
         self.isPinned = isPinned
         self.latitude = latitude
